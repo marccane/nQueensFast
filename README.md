@@ -76,6 +76,31 @@ never optimal past N=32; pure Sinz is never optimal past N=16. The default
 CNF size at N=200: pairwise 205 MB, hybridrev 127 MB, hybrid 86 MB,
 sinz 7.8 MB.
 
+## MiniSat parameter tuning: defaults win
+
+One-at-a-time sweep at N=150/hybrid (`bench/tune150.txt`), marginal
+candidates re-validated at N=100/150/200 (`bench/tune_combos.txt`):
+
+| config | solve @150 |
+|---|---|
+| **baseline (defaults)** | **6.7 s** |
+| var-decay=0.999 / cla-decay=0.9999 | ±2 % (noise, confirmed across sizes) |
+| var-decay=0.85 | 17.8 s |
+| ccmin-mode=0 | 18.2 s |
+| rnd-init | 25.2 s |
+| rfirst=500 / no-pre | ~54 s |
+| no-luby, rfirst=2000, phase-saving=1, ccmin-mode=1, rnd-freq=0.05 | timeout (60 s) |
+
+**MiniSat's defaults are already optimal for this problem** — nothing is
+baked in. The striking part is the contrast with the sibling Wang-tiles
+project, where `-var-decay=0.85 -rfirst=2000` (decay faster, restart less)
+gave 2.3×: here those exact settings are 2.6× worse and a timeout,
+respectively. N-Queens relies on frequent Luby restarts and slow decay to
+escape bad early orderings — its diagonal constraints couple the whole
+board, so deep commitment to a wrong region is fatal; Wang tilings extend
+locally, so commitment pays. Solver tuning does not transfer between
+problem families; re-run `bench/tune.sh` per problem.
+
 ## Other notes
 
 - CNF generation uses a hand-rolled integer-to-buffer writer into a
@@ -91,10 +116,6 @@ sinz 7.8 MB.
 
 ## Future ideas (see also idees_nqueens.txt)
 
-- Tune minisat parameters. In the sibling Wang-tiles project
-  (`../wangTilesFast`), `-var-decay=0.85 -rfirst=2000` (decay faster,
-  restart less) gave ~2.3× geomean on satisfiable structured instances;
-  the same direction is worth trying here.
 - Clause-necessity experiment: removing any single pairwise clause admits
   an assignment with two attacking queens on exactly that pair, so all
   clauses are provably necessary — matches what Step 2 found analytically.
@@ -107,4 +128,6 @@ sinz 7.8 MB.
 - `src/nqueens.nim` — solver (encoder + minisat runner + verifier)
 - `bench/run.sh` — encoding sweep; `bench/final.txt` — main results
 - `bench/sizes.sh` / `sizes.txt` — CNF size comparison
+- `bench/tune.sh` / `tune150.txt`, `tune_combos.sh` / `tune_combos.txt` —
+  minisat parameter sweep and cross-size validation
 - `bench/results.{csv,ods}` — spreadsheet of results

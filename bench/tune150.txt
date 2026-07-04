@@ -1,0 +1,23 @@
+config               solve_ms     sat       
+---------------------------------------------
+baseline             6739.155     true      
+var-decay=0.85       17812.291    true      
+var-decay=0.91       12412.652    true      
+var-decay=0.99       7810.464     true      
+var-decay=0.999      6652.923     true      
+cla-decay=0.99       6978.185     true      
+cla-decay=0.9999     6602.220     true      
+phase-saving=0       8876.771     true      
+phase-saving=1       60469.850    indet     
+ccmin-mode=0         18189.509    true      
+ccmin-mode=1         60462.559    indet     
+no-luby              60427.675    indet     
+rfirst=500           53617.439    true      
+rfirst=2000          60603.907    indet     
+rinc=1.5             11382.032    true      
+rinc=3               21497.142    true      
+rinc=5               49448.437    true      
+rnd-freq=0.02        9542.368     true      
+rnd-freq=0.05        60568.880    indet     
+no-pre               53759.562    true      
+rnd-init             25177.029    true      

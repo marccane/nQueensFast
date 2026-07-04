@@ -177,15 +177,22 @@ proc tmpResultPath(): string =
   "/dev/shm/nqueens_" & $getCurrentProcessId() & "_" &
     $rand(1_000_000_000) & ".out"
 
+type SolveOutcome = enum soSat, soUnsat, soIndet
+
 proc runMinisat(cnfBuf: string, nVars, nClauses: int,
-                model: var seq[bool]): bool =
+                extraArgs: seq[string], model: var seq[bool]): SolveOutcome =
   let tmp = tmpResultPath()
   defer:
     try: removeFile(tmp) except OSError: discard
 
+  var args = @["-verb=0"]
+  args.add extraArgs
+  args.add "/dev/stdin"
+  args.add tmp
+
   let p = startProcess(
     command = "/usr/bin/minisat",
-    args = ["-verb=0", "/dev/stdin", tmp],
+    args = args,
     options = {poStdErrToStdOut}
   )
 
@@ -201,10 +208,10 @@ proc runMinisat(cnfBuf: string, nVars, nClauses: int,
   discard p.outputStream.readAll()
   let code = p.waitForExit()
 
-  if code == 20:
-    return false        # UNSAT
-  if code != 10:
-    raise newException(IOError, "minisat exited unexpectedly with code " & $code)
+  case code
+  of 20: return soUnsat
+  of 10: discard
+  else: return soIndet   # cpu-lim hit or interrupted
 
   # Parse result file: "SAT\n<lit> <lit> ... 0\n"
   let txt = readFile(tmp)
@@ -229,7 +236,7 @@ proc runMinisat(cnfBuf: string, nVars, nClauses: int,
     if v == 0: break       # terminator
     if v <= nVars:
       model[v] = sign > 0
-  return true
+  return soSat
 
 # ---------- output ----------
 
@@ -283,6 +290,8 @@ proc usage() =
   -p=MODE, --print=MODE   board (default) | compact | none
   -b, --bench             benchmark mode: print timings (implies --print=none)
   -r=N, --repeat=N        repeat N times (for benchmark stability)
+  --cpu-lim=SEC           minisat CPU time limit (reports sat=indet on timeout)
+  --msat=ARGS             minisat args, e.g. --msat="-var-decay=0.85"
   --cnf-out=FILE          dump CNF to FILE instead of solving
   -h, --help"""
 
@@ -294,6 +303,7 @@ proc main() =
   var bench = false
   var repeat = 1
   var cnfOut = ""
+  var extraArgs: seq[string]
 
   var p = initOptParser(commandLineParams())
   while true:
@@ -323,6 +333,9 @@ proc main() =
         bench = true
         outMode = omNone
       of "r", "repeat": repeat = parseInt(p.val)
+      of "cpu-lim":     extraArgs.add("-cpu-lim=" & p.val)
+      of "msat":
+        for a in p.val.splitWhitespace(): extraArgs.add a
       of "cnf-out":     cnfOut = p.val
       of "h", "help":   usage(); return
       else: quit("unknown option: " & p.key, 2)
@@ -334,7 +347,7 @@ proc main() =
     quit(1)
 
   var totalGen, totalSpawn, totalParse, totalAll: int64 = 0
-  var lastSat = false
+  var lastOutcome = soIndet
   var lastBoard: seq[int]
 
   for trial in 1 .. repeat:
@@ -356,12 +369,12 @@ proc main() =
 
     let tSpawn0 = getMonoTime()
     var model: seq[bool]
-    let sat = runMinisat(cnfBuf, nVars, nClauses, model)
+    let outcome = runMinisat(cnfBuf, nVars, nClauses, extraArgs, model)
     let tSpawn1 = getMonoTime()
 
     var board: seq[int]
     let tParse0 = getMonoTime()
-    if sat:
+    if outcome == soSat:
       board = newSeq[int](n)
       for i in 0 ..< n: board[i] = -1
       for i in 0 ..< n:
@@ -372,7 +385,7 @@ proc main() =
     let tParse1 = getMonoTime()
     let tAll1 = getMonoTime()
 
-    lastSat = sat
+    lastOutcome = outcome
     lastBoard = board
 
     totalGen   += inNanoseconds(tGen1 - tGen0)
@@ -390,19 +403,29 @@ proc main() =
     # One-line, machine-parseable: TSV
     # n enc sat gen_ms spawn_ms parse_ms total_ms repeats
     proc ms(ns: int64): string = formatFloat(ns.float / 1e6, ffDecimal, 3)
+    let satStr = case lastOutcome
+      of soSat: "true"
+      of soUnsat: "false"
+      of soIndet: "indet"
     echo "n=", n,
          "\tenc=", enc,
-         "\tsat=", lastSat,
+         "\tsat=", satStr,
          "\tgen_ms=",   ms(genNs),
          "\tsolve_ms=", ms(spawnNs),
          "\tparse_ms=", ms(parseNs),
          "\ttotal_ms=", ms(allNs),
          "\trepeats=", repeat
+    if lastOutcome == soIndet: quit(5)
     return
 
-  if not lastSat:
+  case lastOutcome
+  of soUnsat:
     echo "UNSAT for N=", n
     quit(1)
+  of soIndet:
+    echo "INDETERMINATE (cpu limit hit?)"
+    quit(5)
+  of soSat: discard
 
   if not verifyBoard(lastBoard):
     echo "ERROR: solution failed verification"
