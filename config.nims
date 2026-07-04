@@ -1,0 +1,5 @@
+--define:release
+--opt:speed
+--mm:arc
+--panics:on
+--threads:off

@@ -1,0 +1,1 @@
+pairwise     rep=1  gen=1001.292  solve=40616.106  total=41617.425

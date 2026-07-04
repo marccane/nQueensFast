@@ -1,0 +1,8 @@
+# compiled binary
+src/nqueens
+
+# nim build cache
+nimcache/
+
+# local claude-code settings
+.claude/
