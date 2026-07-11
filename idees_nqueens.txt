@@ -1,4 +1,0 @@
-versio amb n petita i provar de tunejar els parametres del minisat
-provar de treure clàusules per demostrar empiricament que totes son necessaries, confirmant que quan treus qualsevol tens solucions errònies? segurament és molt facil demostrar que si que són necessàries totes
-no es pot fer alguna optimització de n's senars/parells?
-
